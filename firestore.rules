@@ -1,0 +1,252 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isAdminByToken() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'barranjaay58@gmail.com';
+    }
+
+    function isAdmin() {
+      return isAdminByToken() ||
+        (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidCountry(country) {
+      return country in [
+        'Sénégal',
+        'Côte d\'Ivoire',
+        'Mali',
+        'Guinée',
+        'Burkina Faso',
+        'Togo',
+        'Bénin',
+        'Cameroun'
+      ];
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'country', 'whatsapp', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'fullName', 'country', 'whatsapp', 'email', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+        data.country is string && data.country.size() <= 40 && isValidCountry(data.country) &&
+        data.whatsapp is string && data.whatsapp.size() >= 9 && data.whatsapp.size() <= 25 && data.whatsapp.matches('^[0-9+\\s\\-()]{9,25}$') &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTicket(data) {
+      return data.keys().hasAll([
+          'ticketId', 'ticketNumber', 'ticketCode', 'userId',
+          'ownerName', 'ownerCountry', 'ownerWhatsapp', 'ownerEmail',
+          'drawId', 'drawLabel', 'priceFcfa', 'status',
+          'paymentMethod', 'waveReference', 'winnerRank',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ticketId', 'ticketNumber', 'ticketCode', 'userId',
+          'ownerName', 'ownerCountry', 'ownerWhatsapp', 'ownerEmail',
+          'drawId', 'drawLabel', 'priceFcfa', 'status',
+          'paymentMethod', 'waveReference', 'winnerRank',
+          'createdAt', 'updatedAt', 'paidAt'
+        ]) &&
+        isValidId(data.ticketId) &&
+        data.ticketNumber is int && data.ticketNumber >= 1 && data.ticketNumber <= 100000 &&
+        data.ticketCode is string && data.ticketCode.size() >= 4 && data.ticketCode.size() <= 16 && data.ticketCode.matches('^#[0-9]{3,6}$') &&
+        isValidId(data.userId) &&
+        data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 100 &&
+        data.ownerCountry is string && data.ownerCountry.size() <= 40 && isValidCountry(data.ownerCountry) &&
+        data.ownerWhatsapp is string && data.ownerWhatsapp.size() >= 9 && data.ownerWhatsapp.size() <= 25 &&
+        data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 150 &&
+        data.drawId is string && data.drawId.size() >= 1 && data.drawId.size() <= 64 && data.drawId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.drawLabel is string && data.drawLabel.size() >= 3 && data.drawLabel.size() <= 80 &&
+        data.priceFcfa is int && data.priceFcfa == 500 &&
+        data.status is string && data.status.size() <= 16 && data.status in ['pending', 'paid'] &&
+        data.paymentMethod is string && data.paymentMethod.size() <= 16 && data.paymentMethod == 'wave' &&
+        data.waveReference is string && data.waveReference.size() >= 4 && data.waveReference.size() <= 64 && data.waveReference.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.winnerRank is int && data.winnerRank >= 0 && data.winnerRank <= 3 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('paidAt' in data) || data.paidAt == null || data.paidAt is timestamp);
+    }
+
+    function isValidDrawState(data) {
+      return data.keys().hasAll([
+          'drawId', 'title', 'drawSchedule', 'soldCount',
+          'nextTicketNumber', 'maxTickets', 'waveMerchantUrl',
+          'lastDrawWinners', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'drawId', 'title', 'drawSchedule', 'soldCount',
+          'nextTicketNumber', 'maxTickets', 'waveMerchantUrl',
+          'lastDrawWinners', 'updatedAt'
+        ]) &&
+        isValidId(data.drawId) && data.drawId.size() <= 64 &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+        data.drawSchedule is string && data.drawSchedule.size() >= 3 && data.drawSchedule.size() <= 100 &&
+        data.soldCount is int && data.soldCount >= 0 && data.soldCount <= 1000 &&
+        data.nextTicketNumber is int && data.nextTicketNumber >= 1 && data.nextTicketNumber <= 100000 &&
+        data.maxTickets is int && data.maxTickets >= 1 && data.maxTickets <= 1000 &&
+        data.waveMerchantUrl is string && data.waveMerchantUrl.size() <= 300 &&
+        data.lastDrawWinners is list && data.lastDrawWinners.size() <= 3 &&
+        (data.lastDrawWinners.size() == 0 || data.lastDrawWinners[0] is map) &&
+        data.updatedAt is timestamp;
+    }
+
+    // Connection validation probe
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Admin registry (read-only from client; managed in Firebase Console)
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+
+    // Player profiles (strict PII isolation)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdminByToken();
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            request.auth.uid == userId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'country', 'whatsapp', 'email', 'updatedAt'])
+          ) ||
+          isAdmin()
+        );
+
+      allow delete: if false;
+    }
+
+    // Tombola tickets
+    match /tickets/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdminByToken());
+
+      allow create: if isSignedIn() &&
+        isValidId(ticketId) &&
+        isValidTicket(incoming()) &&
+        incoming().ticketId == ticketId &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().winnerRank == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+
+      allow update: if isSignedIn() &&
+        isValidId(ticketId) &&
+        isValidTicket(incoming()) &&
+        incoming().ticketId == existing().ticketId &&
+        incoming().ticketNumber == existing().ticketNumber &&
+        incoming().ticketCode == existing().ticketCode &&
+        incoming().userId == existing().userId &&
+        incoming().priceFcfa == existing().priceFcfa &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action 1: Owner confirms Wave checkout return (pending -> paid once)
+          (
+            existing().userId == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status == 'paid' &&
+            incoming().winnerRank == existing().winnerRank &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAt', 'waveReference', 'updatedAt'])
+          ) ||
+          // Action 2: Admin toggles paid status (Payé Oui / Non) or records draw winner rank
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAt', 'winnerRank', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // Public draw state & counter (zero PII)
+    match /draws/{drawId} {
+      allow get: if isValidId(drawId);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidId(drawId) &&
+        isValidDrawState(incoming()) &&
+        incoming().drawId == drawId &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            drawId == 'current' &&
+            incoming().soldCount == 12 &&
+            incoming().maxTickets == 100 &&
+            incoming().nextTicketNumber >= 13 &&
+            incoming().nextTicketNumber <= 18
+          )
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(drawId) &&
+        isValidDrawState(incoming()) &&
+        incoming().drawId == existing().drawId &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action 1: Reserve 1, 2, or 5 sequential ticket numbers during purchase
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['nextTicketNumber', 'updatedAt']) &&
+            incoming().nextTicketNumber > existing().nextTicketNumber &&
+            incoming().nextTicketNumber <= existing().nextTicketNumber + 5
+          ) ||
+          // Action 2: Increment soldCount upon Wave payment confirmation (1, 2, or 5 tickets)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['soldCount', 'updatedAt']) &&
+            incoming().soldCount > existing().soldCount &&
+            incoming().soldCount <= existing().soldCount + 5 &&
+            incoming().soldCount <= existing().maxTickets
+          ) ||
+          // Action 3: Admin updates draw settings, winners, or resets draw
+          isAdmin()
+        );
+
+      allow delete: if false;
+    }
+  }
+}

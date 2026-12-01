@@ -1,0 +1,6 @@
+{
+  "name": "SUNU LOTO",
+  "description": "Tombola africaine basée au Sénégal. Ticket à 500 FCFA, jusqu'à 20.000 FCFA à gagner chaque dimanche à 20h GMT.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

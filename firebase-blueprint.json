@@ -1,0 +1,268 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil joueur SUNU LOTO contenant les informations de contact obligatoires pour l'envoi des gains.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "country": {
+          "type": "string",
+          "enum": [
+            "Sénégal",
+            "Côte d'Ivoire",
+            "Mali",
+            "Guinée",
+            "Burkina Faso",
+            "Togo",
+            "Bénin",
+            "Cameroun"
+          ],
+          "maxLength": 40
+        },
+        "whatsapp": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 25,
+          "pattern": "^[0-9+\\s\\-()]{9,25}$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "fullName", "country", "whatsapp", "email", "createdAt", "updatedAt"]
+    },
+    "Ticket": {
+      "title": "Ticket",
+      "description": "Ticket de tombola SUNU LOTO associé à un joueur et un tirage.",
+      "type": "object",
+      "properties": {
+        "ticketId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ticketNumber": {
+          "type": "integer"
+        },
+        "ticketCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 16,
+          "pattern": "^#[0-9]{3,6}$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "ownerCountry": {
+          "type": "string",
+          "enum": [
+            "Sénégal",
+            "Côte d'Ivoire",
+            "Mali",
+            "Guinée",
+            "Burkina Faso",
+            "Togo",
+            "Bénin",
+            "Cameroun"
+          ],
+          "maxLength": 40
+        },
+        "ownerWhatsapp": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 25
+        },
+        "ownerEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "drawId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "drawLabel": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80
+        },
+        "priceFcfa": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "paid"],
+          "maxLength": 16
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["wave"],
+          "maxLength": 16
+        },
+        "waveReference": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "winnerRank": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "paidAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ticketId",
+        "ticketNumber",
+        "ticketCode",
+        "userId",
+        "ownerName",
+        "ownerCountry",
+        "ownerWhatsapp",
+        "ownerEmail",
+        "drawId",
+        "drawLabel",
+        "priceFcfa",
+        "status",
+        "paymentMethod",
+        "waveReference",
+        "winnerRank",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DrawState": {
+      "title": "DrawState",
+      "description": "État public du tirage hebdomadaire en cours (compteur de tickets et derniers gagnants anonymisés).",
+      "type": "object",
+      "properties": {
+        "drawId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 100
+        },
+        "drawSchedule": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 100
+        },
+        "soldCount": {
+          "type": "integer"
+        },
+        "nextTicketNumber": {
+          "type": "integer"
+        },
+        "maxTickets": {
+          "type": "integer"
+        },
+        "waveMerchantUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "lastDrawWinners": {
+          "type": "array",
+          "description": "Liste bornée à 3 gagnants publics (aucune donnée personnelle sensible)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "drawId",
+        "title",
+        "drawSchedule",
+        "soldCount",
+        "nextTicketNumber",
+        "maxTickets",
+        "waveMerchantUrl",
+        "lastDrawWinners",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Document de rôle administrateur géré côté console Firebase.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 150
+        }
+      },
+      "required": ["uid", "email"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil privé du joueur contenant son numéro WhatsApp et son pays."
+    },
+    "/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/Ticket" },
+      "description": "Tickets de tombola achetés par les joueurs."
+    },
+    "/draws/{drawId}": {
+      "schema": { "$ref": "#/entities/DrawState" },
+      "description": "Configuration et compteur public du tirage en cours."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Liste des administrateurs autorisés."
+    }
+  }
+}
