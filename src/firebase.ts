@@ -1,10 +1,17 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../firebase-applet-config.json';
+const firebaseConfig = {
+  apiKey: "AIzaSyCsYDpe5Wvt0vqVX4XRiRfLMXkOhURi360",
+  authDomain: "sunu-deuk.firebaseapp.com",
+  projectId: "sunu-deuk",
+  storageBucket: "sunu-deuk.firebasestorage.app",
+  messagingSenderId: "26235150495",
+  appId: "1:26235150495:web:10f2483d76ae5fbdf402aa"
+};
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 

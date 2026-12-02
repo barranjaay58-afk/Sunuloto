@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Profil joueur SUNU LOTO contenant les informations de contact obligatoires pour l'envoi des gains.",
+      "description": "Profil joueur SUNU LOTO contenant les informations de contact, le solde, le parrainage et la carte fidélité.",
       "type": "object",
       "properties": {
         "uid": {
@@ -42,6 +42,56 @@
           "minLength": 3,
           "maxLength": 150
         },
+        "balanceFcfa": {
+          "type": "integer",
+          "description": "Solde du joueur en FCFA utilisable pour payer des tickets."
+        },
+        "referralCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "referredByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "referredByCode": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "referralProgress": {
+          "type": "integer",
+          "description": "Compteur actuel vers le prochain bonus de 150 FCFA (0 à 2)."
+        },
+        "totalReferrals": {
+          "type": "integer",
+          "description": "Nombre total d'amis parrainés ayant payé leur 1er ticket."
+        },
+        "referralCreditAwarded": {
+          "type": "boolean",
+          "description": "Indique si ce joueur a déjà compté pour le parrainage lors de son 1er ticket payé."
+        },
+        "referralHistory": {
+          "type": "array",
+          "description": "Historique des bonus de parrainage (+150 FCFA par palier de 3 amis)."
+        },
+        "loyaltyCount": {
+          "type": "integer",
+          "description": "Nombre de tickets payés sur le palier de fidélité en cours (0 à 4)."
+        },
+        "freeTicketsAvailable": {
+          "type": "integer",
+          "description": "Nombre de tickets gratuits (fidélité 5+1) disponibles à utiliser."
+        },
+        "lastBalanceTicketId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "lastLoyaltyTicketId": {
+          "type": "string",
+          "maxLength": 128
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -53,9 +103,33 @@
       },
       "required": ["uid", "fullName", "country", "whatsapp", "email", "createdAt", "updatedAt"]
     },
+    "ReferralCodeRecord": {
+      "title": "ReferralCodeRecord",
+      "description": "Index public sans données personnelles permettant de vérifier un code parrain à l'inscription.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "ownerUid", "createdAt"]
+    },
     "Ticket": {
       "title": "Ticket",
-      "description": "Ticket de tombola SUNU LOTO associé à un joueur et un tirage.",
+      "description": "Ticket de tombola SUNU LOTO (Wave, Solde, ou Fidélité gratuit).",
       "type": "object",
       "properties": {
         "ticketId": {
@@ -122,14 +196,20 @@
         "priceFcfa": {
           "type": "integer"
         },
+        "batchSize": {
+          "type": "integer"
+        },
+        "batchTotalFcfa": {
+          "type": "integer"
+        },
         "status": {
           "type": "string",
-          "enum": ["pending", "paid"],
+          "enum": ["pending", "verifying", "paid", "rejected"],
           "maxLength": 16
         },
         "paymentMethod": {
           "type": "string",
-          "enum": ["wave"],
+          "enum": ["wave", "balance", "loyalty"],
           "maxLength": 16
         },
         "waveReference": {
@@ -146,6 +226,10 @@
           "format": "date-time"
         },
         "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "paymentClaimedAt": {
           "type": "string",
           "format": "date-time"
         },
@@ -250,11 +334,15 @@
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Profil privé du joueur contenant son numéro WhatsApp et son pays."
+      "description": "Profil privé du joueur contenant son numéro WhatsApp, son pays, son solde, ses parrainages et sa fidélité."
+    },
+    "/referralCodes/{code}": {
+      "schema": { "$ref": "#/entities/ReferralCodeRecord" },
+      "description": "Correspondance code parrain -> uid propriétaire sans PII."
     },
     "/tickets/{ticketId}": {
       "schema": { "$ref": "#/entities/Ticket" },
-      "description": "Tickets de tombola achetés par les joueurs."
+      "description": "Tickets de tombola achetés ou gagnés via fidélité."
     },
     "/draws/{drawId}": {
       "schema": { "$ref": "#/entities/DrawState" },

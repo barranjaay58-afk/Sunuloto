@@ -7,7 +7,7 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { AlertCircle, CheckCircle2, Lock, Mail, Phone, User } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Gift, Lock, Mail, Phone, User } from 'lucide-react';
 import {
   auth,
   db,
@@ -15,7 +15,7 @@ import {
   handleFirestoreError,
   OperationType,
 } from '../firebase';
-import { COUNTRIES, Country, UserProfile } from '../types';
+import { COUNTRIES, Country, generateReferralCode, UserProfile } from '../types';
 
 interface AuthViewProps {
   mode: 'login' | 'register';
@@ -23,6 +23,7 @@ interface AuthViewProps {
   currentUid: string | null;
   currentEmail: string | null;
   currentDisplayName: string | null;
+  initialReferralCode?: string;
   onSwitchMode: (mode: 'login' | 'register') => void;
   onSuccess: (profile: UserProfile) => void;
 }
@@ -33,6 +34,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
   currentUid,
   currentEmail,
   currentDisplayName,
+  initialReferralCode = '',
   onSwitchMode,
   onSuccess,
 }) => {
@@ -41,12 +43,52 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [whatsapp, setWhatsapp] = useState('');
   const [email, setEmail] = useState(currentEmail || '');
   const [password, setPassword] = useState('');
+  const [referralInput, setReferralInput] = useState(initialReferralCode);
   const [forgotMode, setForgotMode] = useState(false);
   const [error, setError] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
   const countDigits = (value: string) => value.replace(/\D/g, '').length;
+
+  const resolveReferralCode = async (
+    rawCode: string,
+    selfUid?: string | null
+  ): Promise<{ uid: string | null; code: string | null; error?: string }> => {
+    const clean = rawCode
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '');
+    if (!clean) return { uid: null, code: null };
+    if (clean.length < 4 || clean.length > 24) {
+      return { uid: null, code: null, error: 'Code parrain invalide.' };
+    }
+    try {
+      const snap = await getDoc(doc(db, 'referralCodes', clean));
+      if (!snap.exists()) {
+        return {
+          uid: null,
+          code: null,
+          error: 'Ce code parrain est introuvable. Vérifie-le ou laisse vide.',
+        };
+      }
+      const ownerUid = snap.data().ownerUid as string;
+      if (selfUid && ownerUid === selfUid) {
+        return {
+          uid: null,
+          code: null,
+          error: 'Tu ne peux pas utiliser ton propre code parrain.',
+        };
+      }
+      return { uid: ownerUid, code: clean };
+    } catch {
+      return {
+        uid: null,
+        code: null,
+        error: 'Impossible de vérifier le code parrain pour le moment.',
+      };
+    }
+  };
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,8 +121,22 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
     setLoading(true);
     try {
+      const refResolved = await resolveReferralCode(referralInput, null);
+      if (refResolved.error) {
+        setError(refResolved.error);
+        setLoading(false);
+        return;
+      }
+
       const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
       await updateProfile(cred.user, { displayName: cleanName });
+
+      const ownCode = generateReferralCode(cred.user.uid);
+      const referredByUid =
+        refResolved.uid && refResolved.uid !== cred.user.uid
+          ? refResolved.uid
+          : null;
+      const referredByCode = referredByUid ? refResolved.code : null;
 
       const profileData: UserProfile = {
         uid: cred.user.uid,
@@ -88,6 +144,16 @@ export const AuthView: React.FC<AuthViewProps> = ({
         country,
         whatsapp: cleanWhatsapp.slice(0, 25),
         email: cleanEmail.slice(0, 150),
+        balanceFcfa: 0,
+        referralCode: ownCode,
+        referredByUid,
+        referredByCode,
+        referralProgress: 0,
+        totalReferrals: 0,
+        referralCreditAwarded: false,
+        referralHistory: [],
+        loyaltyCount: 0,
+        freeTicketsAvailable: 0,
       };
 
       const userPath = `users/${cred.user.uid}`;
@@ -97,6 +163,11 @@ export const AuthView: React.FC<AuthViewProps> = ({
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+        await setDoc(doc(db, 'referralCodes', ownCode), {
+          code: ownCode,
+          ownerUid: cred.user.uid,
+          createdAt: serverTimestamp(),
+        }).catch(() => undefined);
       } catch (fsErr) {
         handleFirestoreError(fsErr, OperationType.CREATE, userPath);
       }
@@ -185,9 +256,19 @@ export const AuthView: React.FC<AuthViewProps> = ({
         handleFirestoreError(fsErr, OperationType.GET, userPath);
       }
     } catch (err: unknown) {
-      const code = (err as { code?: string })?.code || '';
+      const firebaseErr = err as { code?: string; message?: string };
+      const code = firebaseErr?.code || 'unknown';
+      const message =
+        firebaseErr?.message || (err instanceof Error ? err.message : String(err));
+      console.error('Google Auth Error:', code, message, err);
       if (code !== 'auth/popup-closed-by-user') {
-        setError('Erreur lors de la connexion Google. Réessaie.');
+        const errorText = `Erreur connexion Google (${code}) : ${message}`;
+        setError(errorText);
+        try {
+          window.alert(errorText);
+        } catch {
+          // Ignore if alert is blocked in embedded iframe
+        }
       }
     } finally {
       setLoading(false);
@@ -234,12 +315,30 @@ export const AuthView: React.FC<AuthViewProps> = ({
     if (!currentUid) return;
 
     setLoading(true);
+    const refResolved = await resolveReferralCode(referralInput, currentUid);
+    if (refResolved.error) {
+      setError(refResolved.error);
+      setLoading(false);
+      return;
+    }
+
+    const ownCode = generateReferralCode(currentUid);
     const profileData: UserProfile = {
       uid: currentUid,
       fullName: cleanName.slice(0, 100),
       country,
       whatsapp: cleanWhatsapp.slice(0, 25),
       email: cleanEmail.slice(0, 150) || 'joueur@sunuloto.sn',
+      balanceFcfa: 0,
+      referralCode: ownCode,
+      referredByUid: refResolved.uid,
+      referredByCode: refResolved.code,
+      referralProgress: 0,
+      totalReferrals: 0,
+      referralCreditAwarded: false,
+      referralHistory: [],
+      loyaltyCount: 0,
+      freeTicketsAvailable: 0,
     };
 
     try {
@@ -248,6 +347,11 @@ export const AuthView: React.FC<AuthViewProps> = ({
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      await setDoc(doc(db, 'referralCodes', ownCode), {
+        code: ownCode,
+        ownerUid: currentUid,
+        createdAt: serverTimestamp(),
+      }).catch(() => undefined);
       onSuccess(profileData);
     } catch (fsErr) {
       handleFirestoreError(fsErr, OperationType.CREATE, `users/${currentUid}`);
@@ -317,6 +421,22 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 placeholder="Ex : +221 77 123 45 67"
                 className="w-full min-h-[48px] rounded-2xl bg-[#0f0f1a] border border-white/15 px-4 text-white placeholder:text-gray-500 focus:border-[#FFD700] focus:outline-none"
               />
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-200 mb-1.5">
+                Code Parrain (optionnel)
+              </label>
+              <div className="relative">
+                <Gift className="w-4 h-4 text-[#FFD700] absolute left-4 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={referralInput}
+                  onChange={(e) => setReferralInput(e.target.value.toUpperCase())}
+                  placeholder="Ex : SUNU..."
+                  className="w-full min-h-[48px] rounded-2xl bg-[#0f0f1a] border border-white/15 pl-11 pr-4 text-white font-mono uppercase placeholder:text-gray-500 focus:border-[#FFD700] focus:outline-none"
+                />
+              </div>
             </div>
 
             <button
@@ -523,6 +643,22 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••"
                   className="w-full min-h-[48px] rounded-2xl bg-[#0f0f1a] border border-white/15 pl-11 pr-4 text-white placeholder:text-gray-500 focus:border-[#FFD700] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-semibold text-gray-200 mb-1.5">
+                Code Parrain (optionnel)
+              </label>
+              <div className="relative">
+                <Gift className="w-4 h-4 text-[#FFD700] absolute left-4 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={referralInput}
+                  onChange={(e) => setReferralInput(e.target.value.toUpperCase())}
+                  placeholder="Ex : SUNU..."
+                  className="w-full min-h-[48px] rounded-2xl bg-[#0f0f1a] border border-white/15 pl-11 pr-4 text-white font-mono uppercase placeholder:text-gray-500 focus:border-[#FFD700] focus:outline-none"
                 />
               </div>
             </div>

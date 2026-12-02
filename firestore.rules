@@ -46,14 +46,37 @@ service cloud.firestore {
       ];
     }
 
+    function isValidReferralCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 24 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'fullName', 'country', 'whatsapp', 'email', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'fullName', 'country', 'whatsapp', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'fullName', 'country', 'whatsapp', 'email',
+          'balanceFcfa', 'referralCode', 'referredByUid', 'referredByCode',
+          'referralProgress', 'totalReferrals', 'referralCreditAwarded',
+          'referralHistory', 'loyaltyCount', 'freeTicketsAvailable',
+          'lastBalanceTicketId', 'lastLoyaltyTicketId',
+          'createdAt', 'updatedAt'
+        ]) &&
         isValidId(data.uid) &&
         data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
         data.country is string && data.country.size() <= 40 && isValidCountry(data.country) &&
         data.whatsapp is string && data.whatsapp.size() >= 9 && data.whatsapp.size() <= 25 && data.whatsapp.matches('^[0-9+\\s\\-()]{9,25}$') &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+        (!('balanceFcfa' in data) || (data.balanceFcfa is int && data.balanceFcfa >= 0 && data.balanceFcfa <= 1000000)) &&
+        (!('referralCode' in data) || isValidReferralCode(data.referralCode)) &&
+        (!('referredByUid' in data) || data.referredByUid == null || (isValidId(data.referredByUid) && data.referredByUid != data.uid)) &&
+        (!('referredByCode' in data) || data.referredByCode == null || isValidReferralCode(data.referredByCode)) &&
+        (!('referralProgress' in data) || (data.referralProgress is int && data.referralProgress >= 0 && data.referralProgress <= 3)) &&
+        (!('totalReferrals' in data) || (data.totalReferrals is int && data.totalReferrals >= 0 && data.totalReferrals <= 100000)) &&
+        (!('referralCreditAwarded' in data) || data.referralCreditAwarded is bool) &&
+        (!('referralHistory' in data) || (data.referralHistory is list && data.referralHistory.size() <= 200)) &&
+        (!('loyaltyCount' in data) || (data.loyaltyCount is int && data.loyaltyCount >= 0 && data.loyaltyCount <= 5)) &&
+        (!('freeTicketsAvailable' in data) || (data.freeTicketsAvailable is int && data.freeTicketsAvailable >= 0 && data.freeTicketsAvailable <= 100)) &&
+        (!('lastBalanceTicketId' in data) || data.lastBalanceTicketId == null || isValidId(data.lastBalanceTicketId)) &&
+        (!('lastLoyaltyTicketId' in data) || data.lastLoyaltyTicketId == null || isValidId(data.lastLoyaltyTicketId)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -69,9 +92,9 @@ service cloud.firestore {
         data.keys().hasOnly([
           'ticketId', 'ticketNumber', 'ticketCode', 'userId',
           'ownerName', 'ownerCountry', 'ownerWhatsapp', 'ownerEmail',
-          'drawId', 'drawLabel', 'priceFcfa', 'status',
+          'drawId', 'drawLabel', 'priceFcfa', 'batchSize', 'batchTotalFcfa', 'status',
           'paymentMethod', 'waveReference', 'winnerRank',
-          'createdAt', 'updatedAt', 'paidAt'
+          'createdAt', 'updatedAt', 'paymentClaimedAt', 'paidAt'
         ]) &&
         isValidId(data.ticketId) &&
         data.ticketNumber is int && data.ticketNumber >= 1 && data.ticketNumber <= 100000 &&
@@ -83,13 +106,24 @@ service cloud.firestore {
         data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 150 &&
         data.drawId is string && data.drawId.size() >= 1 && data.drawId.size() <= 64 && data.drawId.matches('^[a-zA-Z0-9_\\-]+$') &&
         data.drawLabel is string && data.drawLabel.size() >= 3 && data.drawLabel.size() <= 80 &&
-        data.priceFcfa is int && data.priceFcfa == 500 &&
-        data.status is string && data.status.size() <= 16 && data.status in ['pending', 'paid'] &&
-        data.paymentMethod is string && data.paymentMethod.size() <= 16 && data.paymentMethod == 'wave' &&
+        data.paymentMethod is string && data.paymentMethod.size() <= 16 && data.paymentMethod in ['wave', 'balance', 'loyalty'] &&
+        data.priceFcfa is int && (
+          (data.paymentMethod == 'loyalty' && data.priceFcfa == 0) ||
+          (data.paymentMethod in ['wave', 'balance'] && data.priceFcfa == 500)
+        ) &&
+        (!('batchSize' in data) || (data.batchSize is int && data.batchSize >= 1 && data.batchSize <= 10)) &&
+        (!('batchTotalFcfa' in data) || (
+          data.batchTotalFcfa is int && (
+            (data.paymentMethod == 'loyalty' && data.batchTotalFcfa == 0) ||
+            (data.batchTotalFcfa >= 500 && data.batchTotalFcfa <= 5000)
+          )
+        )) &&
+        data.status is string && data.status.size() <= 16 && data.status in ['pending', 'verifying', 'paid', 'rejected'] &&
         data.waveReference is string && data.waveReference.size() >= 4 && data.waveReference.size() <= 64 && data.waveReference.matches('^[a-zA-Z0-9_\\-]+$') &&
         data.winnerRank is int && data.winnerRank >= 0 && data.winnerRank <= 3 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
+        (!('paymentClaimedAt' in data) || data.paymentClaimedAt == null || data.paymentClaimedAt is timestamp) &&
         (!('paidAt' in data) || data.paidAt == null || data.paidAt is timestamp);
     }
 
@@ -116,6 +150,31 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isBalanceSpend500(uid, ticketId) {
+      return ('balanceFcfa' in get(/databases/$(database)/documents/users/$(uid)).data) &&
+        get(/databases/$(database)/documents/users/$(uid)).data.balanceFcfa >= 500 &&
+        getAfter(/databases/$(database)/documents/users/$(uid)).data.balanceFcfa ==
+          get(/databases/$(database)/documents/users/$(uid)).data.balanceFcfa - 500 &&
+        getAfter(/databases/$(database)/documents/users/$(uid)).data.lastBalanceTicketId == ticketId;
+    }
+
+    function isLoyaltyRedeem1(uid, ticketId) {
+      return ('freeTicketsAvailable' in get(/databases/$(database)/documents/users/$(uid)).data) &&
+        get(/databases/$(database)/documents/users/$(uid)).data.freeTicketsAvailable >= 1 &&
+        getAfter(/databases/$(database)/documents/users/$(uid)).data.freeTicketsAvailable ==
+          get(/databases/$(database)/documents/users/$(uid)).data.freeTicketsAvailable - 1 &&
+        getAfter(/databases/$(database)/documents/users/$(uid)).data.lastLoyaltyTicketId == ticketId;
+    }
+
+    function isValidLoyaltyStepOnBalancePurchase(ex, inc) {
+      let prevLoyalty = ('loyaltyCount' in ex) ? ex.loyaltyCount : 0;
+      let prevFree = ('freeTicketsAvailable' in ex) ? ex.freeTicketsAvailable : 0;
+      return (
+        (prevLoyalty < 4 && inc.loyaltyCount == prevLoyalty + 1 && inc.freeTicketsAvailable == prevFree) ||
+        (prevLoyalty >= 4 && inc.loyaltyCount == 0 && inc.freeTicketsAvailable == prevFree + 1)
+      );
+    }
+
     // Connection validation probe
     match /test/connection {
       allow get: if true;
@@ -127,10 +186,26 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
-    // Player profiles (strict PII isolation)
+    // Public zero-PII referral code directory (get by exact code only; list forbidden)
+    match /referralCodes/{code} {
+      allow get: if isValidReferralCode(code);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidReferralCode(code) &&
+        incoming().keys().hasAll(['code', 'ownerUid', 'createdAt']) &&
+        incoming().keys().hasOnly(['code', 'ownerUid', 'createdAt']) &&
+        incoming().code == code &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // Player profiles (strict PII isolation, zero self-minted balance or loyalty)
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
-      allow list: if isAdminByToken();
+      allow list: if isAdmin();
 
       allow create: if isSignedIn() &&
         isValidId(userId) &&
@@ -138,7 +213,25 @@ service cloud.firestore {
         isValidUserProfile(incoming()) &&
         incoming().uid == request.auth.uid &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        (!('balanceFcfa' in incoming()) || incoming().balanceFcfa == 0) &&
+        (!('referralProgress' in incoming()) || incoming().referralProgress == 0) &&
+        (!('totalReferrals' in incoming()) || incoming().totalReferrals == 0) &&
+        (!('referralCreditAwarded' in incoming()) || incoming().referralCreditAwarded == false) &&
+        (!('referralHistory' in incoming()) || incoming().referralHistory.size() == 0) &&
+        (!('loyaltyCount' in incoming()) || incoming().loyaltyCount == 0) &&
+        (!('freeTicketsAvailable' in incoming()) || incoming().freeTicketsAvailable == 0) &&
+        (
+          !('referredByUid' in incoming()) ||
+          incoming().referredByUid == null ||
+          (
+            incoming().referredByUid != request.auth.uid &&
+            ('referredByCode' in incoming()) &&
+            incoming().referredByCode != null &&
+            exists(/databases/$(database)/documents/referralCodes/$(incoming().referredByCode)) &&
+            get(/databases/$(database)/documents/referralCodes/$(incoming().referredByCode)).data.ownerUid == incoming().referredByUid
+          )
+        );
 
       allow update: if isSignedIn() &&
         isValidId(userId) &&
@@ -147,31 +240,109 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
+          // Action 1: Owner edits contact details only
           (
             request.auth.uid == userId &&
             incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'country', 'whatsapp', 'email', 'updatedAt'])
           ) ||
+          // Action 2: One-time initialization of referral/loyalty fields on legacy accounts with zero defaults
+          (
+            request.auth.uid == userId &&
+            !('referralCode' in existing()) &&
+            ('referralCode' in incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'referralCode', 'balanceFcfa', 'referralProgress',
+              'totalReferrals', 'referralCreditAwarded', 'referralHistory',
+              'loyaltyCount', 'freeTicketsAvailable', 'updatedAt'
+            ]) &&
+            incoming().balanceFcfa == 0 &&
+            incoming().referralProgress == 0 &&
+            incoming().totalReferrals == 0 &&
+            incoming().referralCreditAwarded == false &&
+            incoming().referralHistory.size() == 0 &&
+            incoming().loyaltyCount == 0 &&
+            incoming().freeTicketsAvailable == 0
+          ) ||
+          // Action 2b: One-time initialization of loyalty fields on accounts created before loyalty
+          (
+            request.auth.uid == userId &&
+            !('loyaltyCount' in existing()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'loyaltyCount', 'freeTicketsAvailable', 'updatedAt'
+            ]) &&
+            incoming().loyaltyCount == 0 &&
+            incoming().freeTicketsAvailable == 0
+          ) ||
+          // Action 3: Owner spends 500 FCFA from balance to buy 1 ticket (+1 loyalty count)
+          (
+            request.auth.uid == userId &&
+            ('balanceFcfa' in existing()) &&
+            existing().balanceFcfa >= 500 &&
+            incoming().balanceFcfa == existing().balanceFcfa - 500 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'balanceFcfa', 'loyaltyCount', 'freeTicketsAvailable', 'lastBalanceTicketId', 'updatedAt'
+            ]) &&
+            isValidLoyaltyStepOnBalancePurchase(existing(), incoming()) &&
+            isValidId(incoming().lastBalanceTicketId) &&
+            getAfter(/databases/$(database)/documents/tickets/$(incoming().lastBalanceTicketId)).data.userId == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/tickets/$(incoming().lastBalanceTicketId)).data.paymentMethod == 'balance' &&
+            getAfter(/databases/$(database)/documents/tickets/$(incoming().lastBalanceTicketId)).data.status == 'paid'
+          ) ||
+          // Action 4: Owner redeems 1 free loyalty ticket (0 FCFA)
+          (
+            request.auth.uid == userId &&
+            ('freeTicketsAvailable' in existing()) &&
+            existing().freeTicketsAvailable >= 1 &&
+            incoming().freeTicketsAvailable == existing().freeTicketsAvailable - 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'freeTicketsAvailable', 'lastLoyaltyTicketId', 'updatedAt'
+            ]) &&
+            isValidId(incoming().lastLoyaltyTicketId) &&
+            getAfter(/databases/$(database)/documents/tickets/$(incoming().lastLoyaltyTicketId)).data.userId == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/tickets/$(incoming().lastLoyaltyTicketId)).data.paymentMethod == 'loyalty' &&
+            getAfter(/databases/$(database)/documents/tickets/$(incoming().lastLoyaltyTicketId)).data.status == 'paid' &&
+            getAfter(/databases/$(database)/documents/tickets/$(incoming().lastLoyaltyTicketId)).data.priceFcfa == 0
+          ) ||
+          // Action 5: Admin manages profile / awards referral bonus & loyalty increments
           isAdmin()
         );
 
       allow delete: if false;
     }
 
-    // Tombola tickets
+    // Tombola tickets (Anti-Fraud: Wave paid ONLY by Admin; balance paid ONLY via 500 FCFA deduction; loyalty ONLY via 1 free ticket)
     match /tickets/{ticketId} {
       allow get: if isSignedIn() && isValidId(ticketId) && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdminByToken());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
 
       allow create: if isSignedIn() &&
         isValidId(ticketId) &&
         isValidTicket(incoming()) &&
         incoming().ticketId == ticketId &&
         incoming().userId == request.auth.uid &&
-        incoming().status == 'pending' &&
         incoming().winnerRank == 0 &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        (
+          (
+            incoming().paymentMethod == 'wave' &&
+            incoming().status == 'pending'
+          ) ||
+          (
+            incoming().paymentMethod == 'balance' &&
+            incoming().status == 'paid' &&
+            incoming().paidAt == request.time &&
+            isBalanceSpend500(request.auth.uid, ticketId)
+          ) ||
+          (
+            incoming().paymentMethod == 'loyalty' &&
+            incoming().status == 'paid' &&
+            incoming().priceFcfa == 0 &&
+            incoming().paidAt == request.time &&
+            isLoyaltyRedeem1(request.auth.uid, ticketId)
+          )
+        );
 
       allow update: if isSignedIn() &&
         isValidId(ticketId) &&
@@ -184,15 +355,27 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
-          // Action 1: Owner confirms Wave checkout return (pending -> paid once)
+          // Action 1: Owner clicks "J'AI PAYÉ" -> moves pending -> verifying ONLY (never paid!)
+          (
+            existing().userId == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status == 'verifying' &&
+            incoming().winnerRank == existing().winnerRank &&
+            incoming().paymentClaimedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentClaimedAt', 'updatedAt'])
+          ) ||
+          // Action 2: Owner pays an existing pending ticket using 500 FCFA from balance
           (
             existing().userId == request.auth.uid &&
             existing().status == 'pending' &&
             incoming().status == 'paid' &&
+            incoming().paymentMethod == 'balance' &&
+            incoming().paidAt == request.time &&
             incoming().winnerRank == existing().winnerRank &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAt', 'waveReference', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentMethod', 'paidAt', 'updatedAt']) &&
+            isBalanceSpend500(request.auth.uid, ticketId)
           ) ||
-          // Action 2: Admin toggles paid status (Payé Oui / Non) or records draw winner rank
+          // Action 3: Admin manually validates payment (paid) or refuses (rejected) or records winnerRank
           (
             isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAt', 'winnerRank', 'updatedAt'])
@@ -229,20 +412,33 @@ service cloud.firestore {
         incoming().drawId == existing().drawId &&
         incoming().updatedAt == request.time &&
         (
-          // Action 1: Reserve 1, 2, or 5 sequential ticket numbers during purchase
+          // Action 1: Reserve 1, 2, or 5 sequential ticket numbers during Wave purchase
           (
             incoming().diff(existing()).affectedKeys().hasOnly(['nextTicketNumber', 'updatedAt']) &&
             incoming().nextTicketNumber > existing().nextTicketNumber &&
             incoming().nextTicketNumber <= existing().nextTicketNumber + 5
           ) ||
-          // Action 2: Increment soldCount upon Wave payment confirmation (1, 2, or 5 tickets)
+          // Action 2: Balance or Loyalty purchase increments nextTicketNumber +1 and soldCount +1
           (
-            incoming().diff(existing()).affectedKeys().hasOnly(['soldCount', 'updatedAt']) &&
-            incoming().soldCount > existing().soldCount &&
-            incoming().soldCount <= existing().soldCount + 5 &&
-            incoming().soldCount <= existing().maxTickets
+            incoming().diff(existing()).affectedKeys().hasOnly(['nextTicketNumber', 'soldCount', 'updatedAt']) &&
+            incoming().nextTicketNumber == existing().nextTicketNumber + 1 &&
+            incoming().soldCount == existing().soldCount + 1 &&
+            (
+              (
+                ('balanceFcfa' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) &&
+                get(/databases/$(database)/documents/users/$(request.auth.uid)).data.balanceFcfa >= 500 &&
+                getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.balanceFcfa ==
+                  get(/databases/$(database)/documents/users/$(request.auth.uid)).data.balanceFcfa - 500
+              ) ||
+              (
+                ('freeTicketsAvailable' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) &&
+                get(/databases/$(database)/documents/users/$(request.auth.uid)).data.freeTicketsAvailable >= 1 &&
+                getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.freeTicketsAvailable ==
+                  get(/databases/$(database)/documents/users/$(request.auth.uid)).data.freeTicketsAvailable - 1
+              )
+            )
           ) ||
-          // Action 3: Admin updates draw settings, winners, or resets draw
+          // Action 3: Admin updates soldCount on validation, draw winners, or settings
           isAdmin()
         );
 

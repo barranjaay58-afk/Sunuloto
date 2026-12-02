@@ -1,6 +1,15 @@
-import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, Radio, ShieldCheck, Ticket } from 'lucide-react';
-import { COUNTRIES, DrawState } from '../types';
+import React, { useEffect, useState } from 'react';
+import { ChevronDown, ChevronUp, Clock, ShieldCheck, Sparkles, Ticket } from 'lucide-react';
+import { COUNTRIES, DrawState, LastDrawWinner } from '../types';
+import { buildInviteFriendWhatsAppUrl } from '../utils/whatsapp';
+
+interface AutoDrawStatus {
+  scheduledDrawIso: string;
+  msUntilDraw: number;
+  paidPoolCount: number;
+  lastAutoDrawAtIso: string | null;
+  latestWinners: LastDrawWinner[];
+}
 
 interface HomePageProps {
   drawState: DrawState;
@@ -13,18 +22,18 @@ const HOW_TO_PLAY_STEPS = [
   { num: 2, text: 'Achète ton ticket sur le site' },
   { num: 3, text: 'Paie 500 FCFA avec Wave Business sécurisé' },
   { num: 4, text: 'Tu reçois ton ticket direct sur le site' },
-  { num: 5, text: 'Dimanche 20h GMT, tirage en Live' },
+  { num: 5, text: 'Dimanche 20h GMT, tirage automatique sur le site' },
   { num: 6, text: 'Si tu gagnes, tu reçois ton argent direct' },
 ];
 
 const FAQ_ITEMS = [
   {
     q: "Est-ce que c'est vrai ?",
-    a: 'Oui, on filme le tirage et on montre le paiement du gagnant.',
+    a: 'Oui, le tirage se fait automatiquement sur le site chaque dimanche à 20h GMT parmi les tickets payés, et le paiement du gagnant est envoyé sous 5 minutes.',
   },
   {
     q: 'Comment je paie ?',
-    a: 'Direct sur le site avec Wave, sécurisé par Wave.',
+    a: 'Direct sur le site avec Wave Business (HOFF TECH GROUPE), sécurisé par Wave.',
   },
   {
     q: 'Je suis hors Sénégal, je peux jouer ?',
@@ -36,6 +45,18 @@ const FAQ_ITEMS = [
   },
 ];
 
+function formatLiveCountdown(ms: number): string {
+  if (ms <= 0) return 'Tirage automatique en cours...';
+  const totalSeconds = Math.floor(ms / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  const secs = totalSeconds % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (days > 0) return `${days}j ${pad(hours)}h ${pad(mins)}m ${pad(secs)}s`;
+  return `${pad(hours)}h ${pad(mins)}m ${pad(secs)}s`;
+}
+
 export const HomePage: React.FC<HomePageProps> = ({
   drawState,
   isSignedIn,
@@ -43,10 +64,49 @@ export const HomePage: React.FC<HomePageProps> = ({
 }) => {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [imgError, setImgError] = useState(false);
+  const [autoStatus, setAutoStatus] = useState<AutoDrawStatus | null>(null);
+  const [msLeft, setMsLeft] = useState<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadAutoStatus = async () => {
+      try {
+        const res = await fetch('/api/draw/auto-status');
+        if (!res.ok) return;
+        const data = (await res.json()) as AutoDrawStatus;
+        if (active) {
+          setAutoStatus(data);
+          setMsLeft(data.msUntilDraw);
+        }
+      } catch {
+        // Ignore transient network errors
+      }
+    };
+
+    void loadAutoStatus();
+    const pollId = setInterval(loadAutoStatus, 30_000);
+    return () => {
+      active = false;
+      clearInterval(pollId);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (msLeft === null) return;
+    const timer = setInterval(() => {
+      setMsLeft((prev) => (prev !== null ? Math.max(0, prev - 1000) : null));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [msLeft !== null]);
 
   const sold = Math.min(drawState.soldCount, drawState.maxTickets);
   const remaining = Math.max(0, drawState.maxTickets - sold);
   const percent = Math.min(100, Math.round((sold / drawState.maxTickets) * 100));
+
+  const displayedWinners =
+    autoStatus?.latestWinners && autoStatus.latestWinners.length > 0
+      ? autoStatus.latestWinners
+      : drawState.lastDrawWinners;
 
   return (
     <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-16 space-y-10 sm:space-y-14">
@@ -63,8 +123,15 @@ export const HomePage: React.FC<HomePageProps> = ({
             </h1>
 
             <p className="text-base sm:text-xl text-gray-200 font-medium leading-relaxed max-w-2xl">
-              Tirage Dimanche à 20h GMT en Direct WhatsApp + TikTok
+              Tirage automatique Dimanche à 20h GMT directement sur le site
             </p>
+
+            {msLeft !== null && (
+              <div className="inline-flex items-center gap-2.5 rounded-2xl bg-[#161627] border border-[#FFD700]/40 px-4 py-2.5 text-sm font-bold text-[#FFD700] tabular-nums">
+                <Clock className="w-4 h-4 text-[#FF6B00] shrink-0" />
+                <span>Prochain tirage auto : {formatLiveCountdown(msLeft)}</span>
+              </div>
+            )}
           </div>
 
           {/* Badges pays */}
@@ -95,7 +162,9 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="w-full h-full min-h-[220px] flex flex-col items-center justify-center bg-gradient-to-br from-[#1b1b30] via-[#131322] to-[#0f0f1a] p-6 text-center">
               <Ticket className="w-14 h-14 text-[#FFD700] mb-3" />
               <p className="text-xl font-extrabold text-[#FFD700]">SUNU LOTO</p>
-              <p className="text-xs text-gray-300 mt-1">Tirage officiel chaque dimanche 20h GMT</p>
+              <p className="text-xs text-gray-300 mt-1">
+                Tirage automatique chaque dimanche 20h GMT sur le site
+              </p>
             </div>
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-[#0f0f1a]/85 via-transparent to-transparent pointer-events-none" />
@@ -135,8 +204,21 @@ export const HomePage: React.FC<HomePageProps> = ({
           <p className="mt-4 text-sm sm:text-base font-bold text-[#FF6B00] tabular-nums">
             {remaining > 0
               ? `Plus que ${remaining} tickets ! Dépêche-toi`
-              : 'Tirage complet ! Rendez-vous dimanche à 20h GMT'}
+              : 'Tirage complet ! Tirage automatique dimanche à 20h GMT'}
           </p>
+        </div>
+
+        <div className="mt-4 flex justify-center">
+          <a
+            href={buildInviteFriendWhatsAppUrl(
+              typeof window !== 'undefined' ? window.location.origin : 'https://sunuloto.sn'
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full sm:w-auto min-h-[52px] rounded-2xl bg-[#25D366] text-[#072613] font-extrabold text-sm sm:text-base px-6 py-3 hover:brightness-105 active:scale-[0.99] transition-all inline-flex items-center justify-center gap-2 shadow-lg shadow-[#25D366]/20"
+          >
+            <span>📲 Inviter un ami sur WhatsApp</span>
+          </a>
         </div>
       </section>
 
@@ -214,13 +296,22 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* 7. GAGNANTS SEMAINE DERNIÈRE */}
+      {/* 7. GAGNANTS SEMAINE DERNIÈRE / DERNIER TIRAGE AUTOMATIQUE */}
       <section className="space-y-5">
-        <h2 className="text-2xl sm:text-3xl font-extrabold text-white">
-          GAGNANTS SEMAINE DERNIÈRE
-        </h2>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-white">
+            {autoStatus?.lastAutoDrawAtIso
+              ? 'GAGNANTS DU DERNIER TIRAGE AUTOMATIQUE'
+              : 'GAGNANTS SEMAINE DERNIÈRE'}
+          </h2>
+          {autoStatus?.lastAutoDrawAtIso && (
+            <span className="text-xs font-semibold text-emerald-300">
+              Tiré automatiquement sur le site
+            </span>
+          )}
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {drawState.lastDrawWinners.map((winner, idx) => (
+          {displayedWinners.map((winner, idx) => (
             <div
               key={`${winner.ticketCode}-${idx}`}
               className="rounded-3xl border border-emerald-500/30 bg-[#161627] p-5 space-y-2"
@@ -241,12 +332,12 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* 8. BANNIÈRE */}
+      {/* 8. BANNIÈRE TIRAGE AUTOMATIQUE */}
       <section>
-        <div className="rounded-3xl border border-[#FF6B00]/50 bg-gradient-to-r from-[#FF6B00]/20 via-[#1b1525] to-[#FFD700]/15 p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-center gap-3 text-center">
-          <Radio className="w-6 h-6 text-[#FF6B00] shrink-0" />
+        <div className="rounded-3xl border border-[#FFD700]/45 bg-gradient-to-r from-[#FF6B00]/20 via-[#1b1525] to-[#FFD700]/15 p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-center gap-3 text-center">
+          <Sparkles className="w-6 h-6 text-[#FFD700] shrink-0" />
           <p className="text-base sm:text-xl font-extrabold text-white">
-            🔴 TIRAGE EN DIRECT DIMANCHE 20H GMT - Sur Statut WhatsApp + TikTok
+            ⚡ TIRAGE AUTOMATIQUE DIMANCHE 20H GMT - Directement sur le site, 100% automatique
           </p>
         </div>
       </section>

@@ -1,23 +1,27 @@
-# Security Specification — SUNU LOTO
+# Security Specification — SUNU LOTO (Wave, Parrainage & Fidélité 5+1)
 
 ## 1. Data Invariants
-1. **PII Isolation (`/users/{userId}`)**: A player's profile (email, WhatsApp, fullName, country) can ONLY be read (`get`) or modified by the owning user (`request.auth.uid == userId`) or a verified Admin. Blanket `list` on `/users` is forbidden for regular players.
-2. **Ticket Ownership & Privacy (`/tickets/{ticketId}`)**: A player can only create tickets with `userId == request.auth.uid`, initial `status == 'pending'`, `priceFcfa == 500`, and `winnerRank == 0`. A player can only `get` or `list` tickets where `resource.data.userId == request.auth.uid`, unless `isAdmin()`.
-3. **Immutable Ownership & Price**: `userId`, `ticketId`, `ticketNumber`, `ticketCode`, `priceFcfa`, `createdAt` can never be changed after ticket creation.
-4. **Controlled Status Transition**: A regular owner can only transition a ticket from `'pending'` to `'paid'` via Wave confirmation (`affectedKeys().hasOnly(['status', 'paidAt', 'waveReference', 'updatedAt'])`). Only `isAdmin()` can toggle a ticket back to `'pending'` or assign `winnerRank` (`1`, `2`, `3`).
-5. **Public Draw Counter Integrity (`/draws/{drawId}`)**: Public `get` is permitted (zero PII). Non-admin users may only atomically increment `nextTicketNumber` (+1 to +5) or `soldCount` (+1 to +5 within `maxTickets`).
-6. **Verified Admin Only**: `isAdmin()` strictly requires `request.auth.token.email_verified == true` when matching the bootstrapped admin email (`barranjaay58@gmail.com`) or an `/admins/{uid}` document.
+1. **PII Isolation (`/users/{userId}`)**: A player's profile can ONLY be read (`get`) by the owning user (`request.auth.uid == userId`) or a verified Admin. Blanket `list` on `/users` is forbidden for regular players.
+2. **Wallet, Referral & Loyalty Integrity (`/users/{userId}`)**:
+   - New accounts MUST start with `balanceFcfa == 0`, `referralProgress == 0`, `totalReferrals == 0`, `referralCreditAwarded == false`, `referralHistory.size() == 0`, `loyaltyCount == 0`, and `freeTicketsAvailable == 0`.
+   - Regular users can NEVER arbitrarily increase `balanceFcfa`, `loyaltyCount`, or `freeTicketsAvailable`.
+   - On Wave ticket validation (`isAdmin()`), the admin atomically increments the buyer's `loyaltyCount` (and unlocks `+1 freeTicketsAvailable` every 5 paid tickets) and awards referral credit (`+150 FCFA` per 3 referred friends).
+   - On Balance purchase (`500 FCFA` deducted from `balanceFcfa` in 1-to-1 atomic transaction with `lastBalanceTicketId`), `loyaltyCount` advances by +1 (unlocking `+1 freeTicketsAvailable` at 5).
+   - On Loyalty Free Ticket redemption, `freeTicketsAvailable` decrements by 1 in a 1-to-1 atomic transaction paired with `lastLoyaltyTicketId == ticketId` creating a `0 FCFA` `paid` ticket (`paymentMethod == 'loyalty'`). Loyalty free tickets do NOT increment `loyaltyCount`.
+3. **Ticket Ownership & Anti-Fraud (`/tickets/{ticketId}`)**:
+   - Wave tickets start `'pending'` (`500 FCFA`) and can only move `'pending' -> 'verifying'` by the owner, and `'paid'` or `'rejected'` ONLY by `isAdmin()`.
+   - Balance tickets (`500 FCFA`) and Loyalty free tickets (`0 FCFA`) require exact atomic balance or `freeTicketsAvailable` decrements on `/users/{uid}`.
 
 ## 2. The "Dirty Dozen" Payloads (Must Return PERMISSION_DENIED)
 1. Unauthenticated `get` or `list` on `/users` or `/tickets`.
-2. User A attempting to `get` or `list` User B's `/users/{userB}` or `/tickets` (`where('userId', '==', userB)`).
-3. User creating `/users/{userId}` with a shadow field `isAdmin: true` or `role: 'admin'`.
-4. User updating `/users/{userId}` with modified `uid` or `createdAt`.
-5. User creating `/tickets/{ticketId}` with `userId` belonging to another player (identity spoofing).
-6. User creating `/tickets/{ticketId}` already marked `status: 'paid'` or `winnerRank: 1` (state shortcutting).
-7. User creating `/tickets/{ticketId}` with `priceFcfa: 0` or `whatsapp: '123'` (under 9 chars).
-8. User updating their own ticket to set `winnerRank: 1` or `priceFcfa: 10`.
-9. User updating their own ticket with a 5KB string in `ownerName` (resource poisoning).
-10. Unverified email account attempting to spoof admin email `barranjaay58@gmail.com` (`email_verified: false`).
-11. Regular user trying to `delete` a ticket or write to `/admins/{uid}`.
-12. Regular user attempting to decrement `soldCount` or overwrite `lastDrawWinners` on `/draws/current`.
+2. User creating `/users/{userId}` with `loyaltyCount: 5`, `freeTicketsAvailable: 1`, or `balanceFcfa: 500`.
+3. User updating `/users/{userId}` to inflate `loyaltyCount` or `freeTicketsAvailable` or `balanceFcfa`.
+4. User redeeming a `loyalty` free ticket (`priceFcfa: 0, status: 'paid'`) when `freeTicketsAvailable == 0`.
+5. User minting two free tickets using a single `freeTicketsAvailable` decrement (blocked by `lastLoyaltyTicketId == ticketId`).
+6. User creating a `wave` or `balance` ticket with `priceFcfa: 0`.
+7. User updating `/tickets/{ticketId}` to set `status: 'paid'` without `isAdmin()`.
+8. User registering with their own referral code (`referredByUid == request.auth.uid`).
+9. User updating their own ticket to set `winnerRank: 1`.
+10. User updating a `'rejected'` ticket back to `'verifying'` or `'pending'`.
+11. Unverified email spoofing admin email `barranjaay58@gmail.com`.
+12. Regular user attempting to increment `soldCount` on `/draws/current` without a valid balance or loyalty deduction.

@@ -96,21 +96,42 @@ export function downloadTicketAsPng(ticket: Ticket): void {
   // Footer reference
   ctx.fillStyle = '#9ca3af';
   ctx.font = '500 14px monospace';
-  ctx.fillText(`Réf Wave: ${ticket.waveReference}  •  Mise: 500 FCFA`, 56, 400);
+  const stakeLabel =
+    ticket.paymentMethod === 'loyalty' || ticket.priceFcfa === 0
+      ? 'GRATUIT (Fidélité 🎁)'
+      : `${ticket.priceFcfa} FCFA`;
+  ctx.fillText(`Réf: ${ticket.waveReference}  •  Mise: ${stakeLabel}`, 56, 400);
 
   // Right stub: Status & Jackpot
   const isPaid = ticket.status === 'paid';
-  ctx.fillStyle = isPaid ? 'rgba(16, 185, 129, 0.16)' : 'rgba(245, 158, 11, 0.16)';
+  const isRejected = ticket.status === 'rejected';
+  const isVerifying = ticket.status === 'verifying';
+
+  ctx.fillStyle = isPaid
+    ? 'rgba(16, 185, 129, 0.16)'
+    : isRejected
+    ? 'rgba(239, 68, 68, 0.16)'
+    : 'rgba(245, 158, 11, 0.16)';
   roundRect(ctx, dividerX + 26, 56, 200, 56, 14);
   ctx.fill();
-  ctx.strokeStyle = isPaid ? '#10b981' : '#f59e0b';
+  ctx.strokeStyle = isPaid ? '#10b981' : isRejected ? '#ef4444' : '#f59e0b';
   ctx.lineWidth = 1.5;
   roundRect(ctx, dividerX + 26, 56, 200, 56, 14);
   ctx.stroke();
 
-  ctx.fillStyle = isPaid ? '#34d399' : '#fbbf24';
-  ctx.font = 'bold 20px sans-serif';
-  ctx.fillText(isPaid ? 'Statut : Payé ✅' : 'En attente 🟡', dividerX + 44, 91);
+  ctx.fillStyle = isPaid ? '#34d399' : isRejected ? '#f87171' : '#fbbf24';
+  ctx.font = 'bold 18px sans-serif';
+  ctx.fillText(
+    isPaid
+      ? 'Statut : Payé ✅'
+      : isRejected
+      ? 'Annulé / Refusé ❌'
+      : isVerifying
+      ? 'Vérification 🟡'
+      : 'En attente 🟡',
+    dividerX + 40,
+    91
+  );
 
   ctx.fillStyle = '#9ca3af';
   ctx.font = '600 14px sans-serif';
@@ -124,8 +145,8 @@ export function downloadTicketAsPng(ticket: Ticket): void {
 
   ctx.fillStyle = '#d1d5db';
   ctx.font = '500 13px sans-serif';
-  ctx.fillText('Tirage en direct à 20h GMT', dividerX + 28, 300);
-  ctx.fillText('WhatsApp + TikTok', dividerX + 28, 322);
+  ctx.fillText('Tirage automatique 20h GMT', dividerX + 28, 300);
+  ctx.fillText('Directement sur le site', dividerX + 28, 322);
 
   ctx.fillStyle = '#FFD700';
   ctx.font = 'bold 14px monospace';

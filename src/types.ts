@@ -31,17 +31,47 @@ export function getCountryFlag(country: string): string {
   return found ? found.flag : '🌍';
 }
 
+export interface ReferralHistoryItem {
+  id: string;
+  amountFcfa: number;
+  message: string;
+  createdAtIso: string;
+}
+
 export interface UserProfile {
   uid: string;
   fullName: string;
   country: Country;
   whatsapp: string;
   email: string;
+  balanceFcfa?: number;
+  referralCode?: string;
+  referredByUid?: string | null;
+  referredByCode?: string | null;
+  referralProgress?: number;
+  totalReferrals?: number;
+  referralCreditAwarded?: boolean;
+  referralHistory?: ReferralHistoryItem[];
+  loyaltyCount?: number;
+  freeTicketsAvailable?: number;
+  lastBalanceTicketId?: string | null;
+  lastLoyaltyTicketId?: string | null;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
 
-export type TicketStatus = 'pending' | 'paid';
+export function generateReferralCode(uid: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < uid.length; i++) {
+    hash ^= uid.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const hashPart = (hash >>> 0).toString(36).toUpperCase().padStart(6, '0').slice(0, 6);
+  const prefix = uid.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 4).padEnd(4, 'X');
+  return `SUNU${prefix}${hashPart}`;
+}
+
+export type TicketStatus = 'pending' | 'verifying' | 'paid' | 'rejected';
 
 export interface Ticket {
   ticketId: string;
@@ -55,12 +85,15 @@ export interface Ticket {
   drawId: string;
   drawLabel: string;
   priceFcfa: number;
+  batchSize?: number;
+  batchTotalFcfa?: number;
   status: TicketStatus;
-  paymentMethod: 'wave';
+  paymentMethod: 'wave' | 'balance' | 'loyalty';
   waveReference: string;
   winnerRank: number;
   createdAt?: unknown;
   updatedAt?: unknown;
+  paymentClaimedAt?: unknown;
   paidAt?: unknown;
 }
 
@@ -84,7 +117,7 @@ export interface DrawState {
   updatedAt?: unknown;
 }
 
-export type AppView = 'home' | 'login' | 'register' | 'account' | 'buy' | 'admin';
+export type AppView = 'home' | 'login' | 'register' | 'account' | 'buy' | 'admin' | 'about' | 'terms';
 
 export const DEFAULT_DRAW_STATE: DrawState = {
   drawId: 'current',
@@ -93,7 +126,7 @@ export const DEFAULT_DRAW_STATE: DrawState = {
   soldCount: 12,
   nextTicketNumber: 13,
   maxTickets: 100,
-  waveMerchantUrl: 'https://pay.wave.com/m/M_sn_sunuloto',
+  waveMerchantUrl: 'https://pay.wave.com/m/M_sn_Fkrgzf7FfKZ4/c/sn/',
   lastDrawWinners: [
     {
       name: 'Awa D.',
